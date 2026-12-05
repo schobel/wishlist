@@ -1,0 +1,9 @@
+# Reviewed gitleaks findings (devsecops audit, 2026-12). Format: <commit>:<file>:<rule>:<line>
+#
+# Mailjet SMTP credentials committed in config/config.json on 2023-02-02/03 and
+# removed the next day; they remain in the git history (main and tag v0.1.0).
+# TruffleHog could not verify them (likely revoked). Reported privately through
+# "Report a vulnerability". Keep these entries only while the key stays revoked;
+# the history scan exists so that any NEW secret fails the pipeline.
+de7ceba5b7bfe95769b5e8488a50a8efb1104afd:config/config.json:config-file-password:9
+fe2ad2b4873d87a65297acc3b95973871e23c3f9:config/config.json:config-file-password:9

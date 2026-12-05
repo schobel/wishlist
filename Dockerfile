@@ -36,17 +36,27 @@ FROM --platform=$BUILDPLATFORM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e
 
 ARG TARGETPLATFORM
 ARG CADDY_VERSION=2.10.0
+# sha512 of each release archive, from caddy_2.10.0_checksums.txt of the release.
+# Update these together with CADDY_VERSION.
+ARG CADDY_SHA512_AMD64=626682d623ca04356ab3c9a93a82386cfde6d8243b11f2d0eea9e97ba630c7ada62373401e96b72c6690c98ae8dd004d61fafe477f5249690d5cb251ebbfd2d9
+ARG CADDY_SHA512_ARM64=6d100bfd609e8cfe6a51afe1b86066ac68f53ac56670c74a7d7537d93c643aa7f0e82b9f3083218eee1d369a427bfcdafcb445c7a730f9fc0ddf546401d95484
+ARG CADDY_SHA512_ARMV7=e6794aef179ec3319c5d692fedbb424532a47d7caf19a67ad2a4317c5f2776baaf47658f9e1f7fd37d6f3447a18285cd1d7cb91d0088f5cd01d73874a43aa9c2
 
 WORKDIR /
 RUN apk add --no-cache curl tar
+# Download, verify the checksum, and only then extract: a tampered or
+# truncated archive fails the build instead of shipping in the image.
 RUN case "${TARGETPLATFORM}" in \
-    "linux/amd64") ARCH="amd64" ;; \
-    "linux/arm64") ARCH="arm64" ;; \
-    "linux/arm/v7") ARCH="armv7" ;; \
+    "linux/amd64") ARCH="amd64"; SHA512="${CADDY_SHA512_AMD64}" ;; \
+    "linux/arm64") ARCH="arm64"; SHA512="${CADDY_SHA512_ARM64}" ;; \
+    "linux/arm/v7") ARCH="armv7"; SHA512="${CADDY_SHA512_ARMV7}" ;; \
     *) echo "Unsupported platform: ${TARGETPLATFORM}" && exit 1 ;; \
     esac && \
-    curl -L "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_${ARCH}.tar.gz" \
-    | tar -xz
+    curl -fsSL -o caddy.tar.gz \
+    "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_${ARCH}.tar.gz" && \
+    echo "${SHA512}  caddy.tar.gz" | sha512sum -c - && \
+    tar -xzf caddy.tar.gz caddy && \
+    rm caddy.tar.gz
 
 # Bring everything together
 FROM base AS app
