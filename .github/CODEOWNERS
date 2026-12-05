@@ -1,0 +1,33 @@
+# Changes to these paths need a review from a code owner. Enable
+# "Require review from Code Owners" in the ruleset for main.
+# In the upstream project the owner would be the maintainer (@cmintey);
+# in this fork it is the fork owner.
+
+# CI/CD, the pipeline's own security, Renovate and secret-scanning config
+/.github/                          @schobel
+/renovate.json                     @schobel
+/.gitleaks.toml                    @schobel
+/.gitleaksignore                   @schobel
+
+# Instructions for AI coding agents (none yet; owned before they appear)
+/AGENTS.md                         @schobel
+/CLAUDE.md                         @schobel
+/.claude/                          @schobel
+/.cursorrules                      @schobel
+/.cursor/                          @schobel
+
+# Image and runtime: what ships to every self-hosted instance
+/Dockerfile                        @schobel
+/entrypoint.sh                     @schobel
+/Caddyfile                         @schobel
+/docker-compose.yaml               @schobel
+
+# Security boundaries (areas with 2026 advisories: SSRF, auth, path traversal)
+/src/hooks.server.ts               @schobel
+/src/lib/server/auth.ts            @schobel
+/src/lib/server/openid.ts          @schobel
+/src/lib/server/password.ts        @schobel
+/src/lib/server/token.ts           @schobel
+/src/lib/server/safeurl.ts         @schobel
+/src/routes/api/assets/            @schobel
+/prisma/migrations/                @schobel
