@@ -1,0 +1,134 @@
+name: Security
+
+# Security gates for every pull request: secrets (gitleaks), vulnerable
+# dependencies a PR adds (Dependency Review), and the security of the
+# workflows themselves (zizmor and actionlint).
+# Tool versions and action SHAs follow VERSIONES.md of vacax/mcw621-devsecops-labs.
+
+on:
+    pull_request:
+    push:
+        branches:
+            - main
+    schedule:
+        # Weekly full-history secret scan (Monday 06:17 UTC)
+        - cron: "17 6 * * 1"
+    workflow_dispatch:
+
+concurrency:
+    group: security-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    gitleaks:
+        name: Secrets (gitleaks)
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        env:
+            GITLEAKS_VERSION: 8.30.1
+            # sha256 of gitleaks_8.30.1_linux_x64.tar.gz from the release's checksums.txt
+            GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        steps:
+            - name: Checkout (full history)
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            # The MIT-licensed binary (gitleaks-action needs a license for
+            # organizations), verified against the published checksum.
+            - name: Install gitleaks
+              run: |
+                  curl -sSfL -o gitleaks.tar.gz \
+                    "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+                  echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+                  tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+                  rm gitleaks.tar.gz
+
+            # Pull requests: only the commits the PR adds. Push, schedule and
+            # manual runs: the whole history, with reviewed findings in
+            # .gitleaksignore. Rules: defaults + .gitleaks.toml.
+            - name: Scan for secrets
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+              run: |
+                  if [ "$EVENT_NAME" = "pull_request" ]; then
+                    LOG_OPTS="${BASE_SHA}..${HEAD_SHA}"
+                  else
+                    LOG_OPTS="--all"
+                  fi
+                  echo "Scanning: ${LOG_OPTS}"
+                  "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --log-opts="${LOG_OPTS}" \
+                    --redact --verbose --exit-code 1 \
+                    --report-format sarif --report-path gitleaks.sarif .
+
+            - name: Keep the report
+              if: always()
+              uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+              with:
+                  name: gitleaks-report
+                  path: gitleaks.sarif
+                  if-no-files-found: ignore
+                  retention-days: 14
+
+    dependency-review:
+        name: Dependencies (Dependency Review)
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - name: Review the dependencies this PR changes
+              uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+              with:
+                  fail-on-severity: high
+                  show-openssf-scorecard: true
+                  warn-on-openssf-scorecard-level: 3
+
+    zizmor:
+        name: Workflows (zizmor)
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Audit workflows and actions
+              uses: zizmorcore/zizmor-action@cc914d7f3750a2d13d75c7f184a1060aa0e9d482 # v0.6.4
+              with:
+                  version: 1.30.1
+                  # Results in the log; uploading SARIF would need security-events: write.
+                  advanced-security: false
+                  online-audits: false
+                  min-severity: low
+
+    actionlint:
+        name: Workflows (actionlint)
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        env:
+            ACTIONLINT_VERSION: 1.7.12
+            # sha256 of actionlint_1.7.12_linux_amd64.tar.gz from the release's checksums
+            ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Install actionlint
+              run: |
+                  curl -sSfL -o actionlint.tar.gz \
+                    "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+                  echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
+                  tar -xzf actionlint.tar.gz -C "$RUNNER_TEMP" actionlint
+                  rm actionlint.tar.gz
+
+            - name: Lint workflows
+              run: '"$RUNNER_TEMP/actionlint" -color'
